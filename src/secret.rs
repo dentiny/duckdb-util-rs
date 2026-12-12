@@ -21,47 +21,9 @@ pub trait DuckDbSecret {
     fn to_sql(&self) -> Result<String>;
 }
 
-/// Object store secret to create on a `DuckDB` session.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub enum ObjectStoreSecret {
-    /// S3 or S3-compatible object storage secret (`TYPE S3`).
-    S3(S3SecretConfig),
-}
-
-impl ObjectStoreSecret {
-    /// Wrap an [`S3SecretConfig`] as an [`ObjectStoreSecret`].
-    #[must_use]
-    pub const fn s3(config: S3SecretConfig) -> Self {
-        Self::S3(config)
-    }
-
-    /// Render the `CREATE OR REPLACE [TEMP] SECRET ...` SQL statement.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`Error::InvalidConfig`] if the secret configuration is invalid.
-    pub fn to_sql(&self) -> Result<String> {
-        match self {
-            Self::S3(config) => config.to_sql(),
-        }
-    }
-}
-
-impl DuckDbSecret for ObjectStoreSecret {
-    fn to_sql(&self) -> Result<String> {
-        Self::to_sql(self)
-    }
-}
-
 impl DuckDbSecret for S3SecretConfig {
     fn to_sql(&self) -> Result<String> {
         Self::to_sql(self)
-    }
-}
-
-impl From<S3SecretConfig> for ObjectStoreSecret {
-    fn from(config: S3SecretConfig) -> Self {
-        Self::S3(config)
     }
 }
 
