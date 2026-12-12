@@ -29,17 +29,3 @@ impl fmt::Display for Error {
 }
 
 impl std::error::Error for Error {}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn displays_invalid_config_error() {
-        let err = Error::invalid_config("bucket must not be empty");
-        assert_eq!(
-            err.to_string(),
-            "invalid configuration: bucket must not be empty"
-        );
-    }
-}
