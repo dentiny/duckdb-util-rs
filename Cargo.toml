@@ -1,0 +1,16 @@
+[package]
+name = "duckdb-util"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+repository = "https://github.com/dentiny/duckdb-util-rs"
+description = "Zero-dependency, connection-agnostic DuckDB SQL and configuration utilities"
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+all = "warn"
+pedantic = "warn"
+
+[dependencies]
