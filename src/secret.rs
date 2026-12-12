@@ -7,6 +7,20 @@ use crate::{
     sql::{quote_ident, sql_literal},
 };
 
+/// Trait implemented by any `DuckDB` `CREATE [OR REPLACE] [TEMP] SECRET` configuration.
+///
+/// Library users can implement this trait on their own secret types (for example
+/// GCS, Azure, Hugging Face, or `OpenDAL` secrets) to integrate with downstream
+/// session wrappers alongside the built-in [`S3SecretConfig`].
+pub trait DuckDbSecret {
+    /// Render the `CREATE OR REPLACE [TEMP] SECRET ...` SQL statement.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::InvalidConfig`] if the secret configuration is invalid.
+    fn to_sql(&self) -> Result<String>;
+}
+
 /// Object store secret to create on a `DuckDB` session.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum ObjectStoreSecret {
@@ -30,6 +44,18 @@ impl ObjectStoreSecret {
         match self {
             Self::S3(config) => config.to_sql(),
         }
+    }
+}
+
+impl DuckDbSecret for ObjectStoreSecret {
+    fn to_sql(&self) -> Result<String> {
+        Self::to_sql(self)
+    }
+}
+
+impl DuckDbSecret for S3SecretConfig {
+    fn to_sql(&self) -> Result<String> {
+        Self::to_sql(self)
     }
 }
 
