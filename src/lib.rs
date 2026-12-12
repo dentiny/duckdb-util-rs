@@ -1,13 +1,13 @@
 //! Zero-dependency, connection-agnostic `DuckDB` SQL and configuration utilities.
 
-pub mod cache;
+pub mod cache_httpfs;
 pub mod error;
 pub mod extension;
 pub mod object_fs;
 pub mod secret;
 pub mod sql;
 
-pub use cache::CachePolicy;
+pub use cache_httpfs::CachePolicy;
 pub use error::{Error, Result};
 pub use extension::{
     ExtensionInstallMode, ExtensionSource, ExtensionSpec, install_and_load_sql,
