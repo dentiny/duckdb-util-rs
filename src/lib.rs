@@ -4,6 +4,8 @@ pub mod attach;
 pub mod cache_httpfs;
 pub mod error;
 pub mod extension;
+#[cfg(feature = "serde")]
+pub mod json;
 pub mod object_fs;
 pub mod quack;
 pub mod secret;
