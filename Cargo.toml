@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2024"
 license = "MIT"
 repository = "https://github.com/dentiny/duckdb-util-rs"
-description = "Zero-dependency, connection-agnostic DuckDB SQL and configuration utilities"
+description = "Connection-agnostic DuckDB SQL, JSON, and configuration utilities"
 
 [lints.rust]
 unsafe_code = "forbid"
@@ -14,3 +14,8 @@ all = "warn"
 pedantic = "warn"
 
 [dependencies]
+serde = "1"
+
+[dev-dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

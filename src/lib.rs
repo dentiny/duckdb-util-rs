@@ -1,9 +1,10 @@
-//! Zero-dependency, connection-agnostic `DuckDB` SQL and configuration utilities.
+//! Connection-agnostic `DuckDB` SQL, JSON, and configuration utilities.
 
 pub mod attach;
 pub mod cache_httpfs;
 pub mod error;
 pub mod extension;
+pub mod json;
 pub mod object_fs;
 pub mod quack;
 pub mod secret;
