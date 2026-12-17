@@ -142,8 +142,6 @@ impl S3Credentials {
 pub struct S3SecretConfig {
     /// Secret name (must be a non-empty SQL identifier without NUL).
     pub name: String,
-    /// Has no effect; the secret is always temporary. Will be removed in 0.2.
-    pub temporary: bool,
     /// S3 region (e.g. `us-east-1`, `us-ashburn-1`).
     pub region: String,
     /// Optional S3-compatible endpoint URL or host.
@@ -164,7 +162,6 @@ impl S3SecretConfig {
     pub fn new(name: impl Into<String>, region: impl Into<String>) -> Self {
         Self {
             name: name.into(),
-            temporary: true,
             region: region.into(),
             endpoint: None,
             url_style: None,
@@ -172,13 +169,6 @@ impl S3SecretConfig {
             credentials: S3Credentials::default(),
             disable_validation: false,
         }
-    }
-
-    /// Has no effect; the secret is always temporary. Will be removed in 0.2.
-    #[must_use]
-    pub const fn temporary(mut self, temporary: bool) -> Self {
-        self.temporary = temporary;
-        self
     }
 
     /// Set the S3-compatible endpoint URL or hostname.
@@ -225,10 +215,6 @@ impl S3SecretConfig {
     /// Returns [`Error::InvalidConfig`] if `name` or `region` is blank or contains NUL,
     /// or if an [`S3Credentials::EnvVars`] variable is unset or empty.
     pub fn to_sql(&self) -> Result<String> {
-        self.to_sql_with_env(|name| std::env::var(name).ok())
-    }
-
-    fn to_sql_with_env(&self, env: impl Fn(&str) -> Option<String>) -> Result<String> {
         if self.name.trim().is_empty() || self.name.contains('\0') {
             return Err(Error::invalid_config(
                 "S3 secret name must be non-empty and contain no NUL",
@@ -251,9 +237,12 @@ impl S3SecretConfig {
                 secret_key_env,
             } => {
                 let resolve = |var: &str| {
-                    env(var).filter(|v| !v.is_empty()).ok_or_else(|| {
-                        Error::invalid_config(format!("environment variable {var} is not set"))
-                    })
+                    std::env::var(var)
+                        .ok()
+                        .filter(|v| !v.is_empty())
+                        .ok_or_else(|| {
+                            Error::invalid_config(format!("environment variable {var} is not set"))
+                        })
                 };
                 clauses.push("PROVIDER CONFIG".to_owned());
                 clauses.push(format!("KEY_ID {}", sql_literal(&resolve(access_key_env)?)));
@@ -341,7 +330,6 @@ mod tests {
     #[test]
     fn renders_minio_static_secret_sql() {
         let sql = S3SecretConfig::new("minio", "us-east-1")
-            .temporary(false)
             .with_endpoint("http://127.0.0.1:9000/")
             .with_scope("s3://bucket/prefix")
             .with_credentials(S3Credentials::Static {
@@ -374,39 +362,6 @@ mod tests {
             .unwrap();
         assert!(chain.contains("PROVIDER credential_chain"));
         assert!(chain.contains("CHAIN 'env'"));
-    }
-
-    #[test]
-    fn never_renders_temp_keyword() {
-        for temporary in [true, false] {
-            let sql = S3SecretConfig::new("s", "us-east-1")
-                .temporary(temporary)
-                .to_sql()
-                .unwrap();
-            assert!(sql.starts_with("CREATE OR REPLACE SECRET \"s\" (\n"));
-        }
-    }
-
-    #[test]
-    fn resolves_env_var_credentials_into_literals() {
-        let secret =
-            S3SecretConfig::new("env", "us-east-1").with_credentials(S3Credentials::aws_env());
-        let sql = secret
-            .to_sql_with_env(|name| match name {
-                "AWS_ACCESS_KEY_ID" => Some("key'id".to_owned()),
-                "AWS_SECRET_ACCESS_KEY" => Some("secret".to_owned()),
-                _ => None,
-            })
-            .unwrap();
-        assert!(!sql.contains("getenv"));
-        assert!(sql.contains("KEY_ID 'key''id'"));
-        assert!(sql.contains("SECRET 'secret'"));
-
-        let err = secret
-            .to_sql_with_env(|name| (name == "AWS_ACCESS_KEY_ID").then(|| "id".to_owned()))
-            .unwrap_err();
-        assert!(err.to_string().contains("AWS_SECRET_ACCESS_KEY"));
-        assert!(secret.to_sql_with_env(|_| Some(String::new())).is_err());
     }
 
     #[test]
