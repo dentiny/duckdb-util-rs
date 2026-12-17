@@ -22,7 +22,7 @@ duckdb-util = { git = "https://github.com/dentiny/duckdb-util-rs" }
 | `secret` | `DuckDbSecret`, `S3SecretConfig`, `S3Credentials`, `S3UrlStyle`, `parse_endpoint` | Typed S3/MinIO secrets (with redacted `Debug`) and extensible `DuckDbSecret` trait |
 | `object_fs` | `ObjectStorageMount`, `ObjectFsBackend`, `ObjfsCacheConfig` | Ordered `duckdb_object_storage` (`duckdb_objfs://`) setup, checkpoint, and detach SQL |
 | `cache_httpfs` | `CachePolicy` | In-memory and on-disk `cache_httpfs` configuration SQL |
-| `attach` | `RemoteAttachConfig` | Local/HTTP/S3 `ATTACH` and `DETACH` SQL |
+| `attach` | `AttachConfig`, `RemoteAttachConfig` | `ATTACH` (access mode, `TYPE`, arbitrary options) and `DETACH` SQL |
 | `quack` | `QuackServeConfig`, `QuackServeInfo`, `QuackAttachConfig` | `quack` remote protocol server/client SQL (with redacted tokens) |
 | `error` | `Error`, `Result` | Lightweight configuration validation error type |
 
@@ -78,6 +78,25 @@ let mount = ObjectStorageMount::new(
 // Emits all `SET duckdb_objfs_*` before `ATTACH 'duckdb_objfs://main.db'`
 let setup_sql = mount.setup_sql(false)?;
 let checkpoint_sql = mount.checkpoint_sql();
+```
+
+### `ATTACH`
+
+```rust
+use duckdb_util::AttachConfig;
+
+// ATTACH '/tmp/stage.duckdb' AS "stage" (READ_ONLY);
+let stage = AttachConfig::new("/tmp/stage.duckdb", "stage").read_only(true);
+let attach_sql = stage.attach_sql()?;
+let detach_sql = stage.detach_sql();
+
+// ATTACH 'app.db' AS "app" (TYPE 'sqlite');
+let app = AttachConfig::new("app.db", "app").db_type("sqlite");
+
+// ATTACH 'new.duckdb' AS "new" (READ_WRITE, STORAGE_VERSION 'v1.2.0');
+let new = AttachConfig::new("new.duckdb", "new")
+    .read_only(false)
+    .option("STORAGE_VERSION", "v1.2.0");
 ```
 
 ### `quack` Remote Protocol

@@ -10,7 +10,7 @@ pub mod quack;
 pub mod secret;
 pub mod sql;
 
-pub use attach::{DEFAULT_REMOTE_ATTACH_ALIAS, RemoteAttachConfig};
+pub use attach::{AttachConfig, DEFAULT_REMOTE_ATTACH_ALIAS, RemoteAttachConfig};
 pub use cache_httpfs::CachePolicy;
 pub use error::{Error, Result};
 pub use extension::{
