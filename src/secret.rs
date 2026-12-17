@@ -7,13 +7,13 @@ use crate::{
     sql::{quote_ident, sql_literal},
 };
 
-/// Trait implemented by any `DuckDB` `CREATE [OR REPLACE] [TEMP] SECRET` configuration.
+/// Trait implemented by any `DuckDB` `CREATE [OR REPLACE] SECRET` configuration.
 ///
 /// Library users can implement this trait on their own secret types (for example
 /// GCS, Azure, Hugging Face, or `OpenDAL` secrets) to integrate with downstream
 /// session wrappers alongside the built-in [`S3SecretConfig`].
 pub trait DuckDbSecret {
-    /// Render the `CREATE OR REPLACE [TEMP] SECRET ...` SQL statement.
+    /// Render the `CREATE OR REPLACE SECRET ...` SQL statement.
     ///
     /// # Errors
     ///
@@ -53,7 +53,10 @@ pub enum S3Credentials {
         /// Optional explicit chain string such as `"env"`.
         chain: Option<String>,
     },
-    /// Read static credentials from environment variables via `DuckDB` `getenv(...)`.
+    /// Read static credentials from environment variables when rendering SQL.
+    ///
+    /// Embedded `DuckDB` has no `getenv`, so the values are resolved in Rust and
+    /// written into the SQL as literals.
     EnvVars {
         /// Environment variable holding the access key ID.
         access_key_env: String,
@@ -131,13 +134,14 @@ impl S3Credentials {
     }
 }
 
-/// Configuration for a `DuckDB` `CREATE OR REPLACE [TEMP] SECRET (... TYPE S3 ...)`.
+/// Configuration for a `DuckDB` `CREATE OR REPLACE SECRET (... TYPE S3 ...)`.
+///
+/// The secret is always temporary (`DuckDB`'s default), so credentials are never
+/// written to disk.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct S3SecretConfig {
     /// Secret name (must be a non-empty SQL identifier without NUL).
     pub name: String,
-    /// Whether the secret is temporary (connection/database lifetime only).
-    pub temporary: bool,
     /// S3 region (e.g. `us-east-1`, `us-ashburn-1`).
     pub region: String,
     /// Optional S3-compatible endpoint URL or host.
@@ -158,7 +162,6 @@ impl S3SecretConfig {
     pub fn new(name: impl Into<String>, region: impl Into<String>) -> Self {
         Self {
             name: name.into(),
-            temporary: true,
             region: region.into(),
             endpoint: None,
             url_style: None,
@@ -166,13 +169,6 @@ impl S3SecretConfig {
             credentials: S3Credentials::default(),
             disable_validation: false,
         }
-    }
-
-    /// Toggle whether the secret is temporary (`TEMP SECRET`) or persistent.
-    #[must_use]
-    pub const fn temporary(mut self, temporary: bool) -> Self {
-        self.temporary = temporary;
-        self
     }
 
     /// Set the S3-compatible endpoint URL or hostname.
@@ -210,11 +206,14 @@ impl S3SecretConfig {
         self
     }
 
-    /// Render the `CREATE OR REPLACE [TEMP] SECRET ...` SQL statement.
+    /// Render the `CREATE OR REPLACE SECRET ...` SQL statement.
+    ///
+    /// The SQL contains the credentials in plain text; never log it.
     ///
     /// # Errors
     ///
-    /// Returns [`Error::InvalidConfig`] if `name` or `region` is blank or contains NUL.
+    /// Returns [`Error::InvalidConfig`] if `name` or `region` is blank or contains NUL,
+    /// or if an [`S3Credentials::EnvVars`] variable is unset or empty.
     pub fn to_sql(&self) -> Result<String> {
         if self.name.trim().is_empty() || self.name.contains('\0') {
             return Err(Error::invalid_config(
@@ -237,9 +236,17 @@ impl S3SecretConfig {
                 access_key_env,
                 secret_key_env,
             } => {
+                let resolve = |var: &str| {
+                    std::env::var(var)
+                        .ok()
+                        .filter(|v| !v.is_empty())
+                        .ok_or_else(|| {
+                            Error::invalid_config(format!("environment variable {var} is not set"))
+                        })
+                };
                 clauses.push("PROVIDER CONFIG".to_owned());
-                clauses.push(format!("KEY_ID getenv({})", sql_literal(access_key_env)));
-                clauses.push(format!("SECRET getenv({})", sql_literal(secret_key_env)));
+                clauses.push(format!("KEY_ID {}", sql_literal(&resolve(access_key_env)?)));
+                clauses.push(format!("SECRET {}", sql_literal(&resolve(secret_key_env)?)));
             }
             S3Credentials::Static {
                 access_key_id,
@@ -276,14 +283,13 @@ impl S3SecretConfig {
             clauses.push(format!("SCOPE {}", sql_literal(scope)));
         }
 
-        let temp = if self.temporary { "TEMP " } else { "" };
         let body = clauses
             .into_iter()
             .map(|c| format!("    {c}"))
             .collect::<Vec<_>>()
             .join(",\n");
         Ok(format!(
-            "CREATE OR REPLACE {temp}SECRET {} (\n{body}\n);\n",
+            "CREATE OR REPLACE SECRET {} (\n{body}\n);\n",
             quote_ident(&self.name)
         ))
     }
@@ -324,7 +330,6 @@ mod tests {
     #[test]
     fn renders_minio_static_secret_sql() {
         let sql = S3SecretConfig::new("minio", "us-east-1")
-            .temporary(false)
             .with_endpoint("http://127.0.0.1:9000/")
             .with_scope("s3://bucket/prefix")
             .with_credentials(S3Credentials::Static {
