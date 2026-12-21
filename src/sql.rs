@@ -28,6 +28,31 @@ pub fn quote_ident(ident: &str) -> String {
     format!("\"{}\"", ident.replace('"', "\"\""))
 }
 
+/// Validate and join identifier parts into a dot-separated, double-quoted `DuckDB` SQL identifier
+/// (e.g. `qualified_ident(&["objdb", "main", "items"])` -> `"\"objdb\".\"main\".\"items\""`).
+///
+/// # Errors
+///
+/// Returns [`Error::InvalidConfig`] if `parts` is empty or any part is blank or contains control
+/// characters.
+pub fn qualified_ident<S: AsRef<str>>(parts: &[S]) -> Result<String> {
+    if parts.is_empty() {
+        return Err(Error::invalid_config(
+            "qualified identifier must have at least one part",
+        ));
+    }
+    let mut out = String::new();
+    for (idx, part) in parts.iter().enumerate() {
+        let part = part.as_ref();
+        validate_non_empty(part, "identifier part")?;
+        if idx > 0 {
+            out.push('.');
+        }
+        out.push_str(&quote_ident(part));
+    }
+    Ok(out)
+}
+
 /// Validate that a configuration string is non-empty and free of control characters.
 ///
 /// # Errors
@@ -80,6 +105,21 @@ mod tests {
         assert_eq!(quote_ident("my_table"), "\"my_table\"");
         assert_eq!(quote_ident("my\"table"), "\"my\"\"table\"");
         assert_eq!(quote_ident("a\"\"b"), "\"a\"\"\"\"b\"");
+    }
+
+    #[test]
+    fn builds_qualified_identifiers() {
+        assert_eq!(
+            qualified_ident(&["objdb", "dataset_management", "datasets"]).unwrap(),
+            "\"objdb\".\"dataset_management\".\"datasets\""
+        );
+        assert_eq!(
+            qualified_ident(&["my\"db", "items"]).unwrap(),
+            "\"my\"\"db\".\"items\""
+        );
+        assert!(qualified_ident::<&str>(&[]).is_err());
+        assert!(qualified_ident(&["objdb", "   "]).is_err());
+        assert!(qualified_ident(&["objdb", "bad\nname"]).is_err());
     }
 
     #[test]
